@@ -10,7 +10,7 @@ MAX_CONTENT_LENGTH = 100_000
 MAX_SOURCE_LENGTH = 100
 
 _HORIZONTAL_WHITESPACE = re.compile(r"[ \t\u00a0]+")
-_EXCESS_NEWLINES = re.compile(r"\n{3,}")
+_EXCESS_NEWLINES = re.compile(r"\n(?:[ \t\u00a0]*\n){2,}")
 
 
 class DocumentValidationError(ValueError):
@@ -23,13 +23,16 @@ class DocumentValidationError(ValueError):
 
 
 def normalize_text(text: str) -> str:
-    """Collapse redundant whitespace and strip the result.
+    r"""Collapse redundant whitespace and strip the result.
 
-    Runs of spaces, tabs and non-breaking spaces become one space, three or more
-    consecutive newlines become exactly two, and surrounding whitespace is removed.
+    Line breaks are unified first: CRLF (``\r\n``) and lone CR (``\r``) both become
+    ``\n``. Then runs of spaces, tabs and non-breaking spaces become one space, a
+    run of three or more line breaks -- even when horizontal whitespace sits
+    between them -- becomes exactly two, and surrounding whitespace is removed.
     The function is idempotent: applying it twice yields the same text.
     """
-    collapsed = _HORIZONTAL_WHITESPACE.sub(" ", text)
+    unified = text.replace("\r\n", "\n").replace("\r", "\n")
+    collapsed = _HORIZONTAL_WHITESPACE.sub(" ", unified)
     collapsed = _EXCESS_NEWLINES.sub("\n\n", collapsed)
     return collapsed.strip()
 
@@ -54,7 +57,8 @@ class KnowledgeDocument:
         """Normalize, validate and build a document.
 
         Raises:
-            DocumentValidationError: If a field is empty or exceeds its limit.
+            DocumentValidationError: If a field is empty, exceeds its limit or is
+                not valid Unicode text.
         """
         normalized_title = normalize_text(title)
         normalized_content = normalize_text(content)
@@ -76,6 +80,13 @@ def _validate_text(value: str, max_length: int, field: str) -> None:
     """Validate one normalized text field, raising a coded error on failure."""
     if not value:
         raise DocumentValidationError(f"{field}_empty", f"{field.capitalize()} must not be empty.")
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise DocumentValidationError(
+            f"{field}_invalid_unicode",
+            f"{field.capitalize()} must be valid Unicode text.",
+        ) from exc
     if len(value) > max_length:
         raise DocumentValidationError(
             f"{field}_too_long",
