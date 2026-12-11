@@ -54,6 +54,9 @@ Read these instead of scanning the codebase; read them on demand, not all at onc
 4. **Goal-driven.** Turn every task into a verifiable check; run it before claiming success.
 5. **Small commits.** One logical change per commit, message in imperative mood
    (`add /ask endpoint`, not `added stuff`).
+6. **Fix causes, never mask them.** A failing property is never silenced with
+   `except: pass`, a `return None` fallback or a weakened assertion. Fix the root
+   cause and pin the counterexample as a regression test.
 
 ## Safety rules (non-negotiable)
 
